@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AlertRecord,
   DisasterEvent,
@@ -11,13 +11,14 @@ import type {
 import { AppShell, type NavRoute } from './components/AppShell.tsx';
 import { ArchitectureView } from './components/ArchitectureView.tsx';
 import { AuditLogView } from './components/AuditLogView.tsx';
-import { CommandOverview } from './components/CommandOverview.tsx';
+import { CommandOverview, type CommandRailTab } from './components/CommandOverview.tsx';
 import { CommandSearchModal } from './components/CommandSearchModal.tsx';
 import { CreateEventModal } from './components/CreateEventModal.tsx';
 import { CreateEvidenceModal } from './components/CreateEvidenceModal.tsx';
 import { CreateGapModal } from './components/CreateGapModal.tsx';
 import { EventsView } from './components/EventsView.tsx';
 import { EvidenceLedgerView } from './components/EvidenceLedgerView.tsx';
+import { IntelligenceView } from './components/IntelligenceView.tsx';
 import { NotificationsDrawer } from './components/NotificationsDrawer.tsx';
 import { ReportsView } from './components/ReportsView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
@@ -25,6 +26,7 @@ import { api } from './lib/api.ts';
 
 export default function App() {
   const [route, setRoute] = useState<NavRoute>('command');
+  const [commandRailTab, setCommandRailTab] = useState<CommandRailTab>('events');
   const [profile, setProfile] = useState<OperatorProfile | null>(null);
   const [includeSample, setIncludeSample] = useState<boolean>(true);
   const [selectedEventScope, setSelectedEventScope] = useState<string>('');
@@ -110,12 +112,32 @@ export default function App() {
 
   const timezone = profile?.timezone || 'UTC';
   const basemapMode = profile?.mapBasemap || 'dark_tiles';
-  const unreadAlerts = alerts.filter((a) => !a.isRead).length;
+  const unreadAlerts = useMemo(() => alerts.filter((a) => !a.isRead).length, [alerts]);
+  const openGapCount = useMemo(
+    () => allEvents.reduce((sum, ev) => sum + (ev.stats?.openGapCount ?? 0), 0),
+    [allEvents]
+  );
+  const pendingVerificationCount = useMemo(
+    () =>
+      evidence.filter(
+        (rec) =>
+          rec.verificationStatus === 'unreviewed' ||
+          rec.verificationStatus === 'pending_verification'
+      ).length,
+    [evidence]
+  );
 
   // Navigation helpers
   const openEventWorkspace = (eventId: string) => {
     setActiveEventId(eventId);
     setRoute('events');
+  };
+
+  const openIntelligenceView = (eventId?: string) => {
+    if (eventId) {
+      setSelectedEventScope(eventId);
+    }
+    setRoute('intelligence');
   };
 
   const openReportsView = (reportId?: string) => {
@@ -137,12 +159,20 @@ export default function App() {
 
   const handleNavigate = (nextRoute: NavRoute) => {
     setRoute(nextRoute);
+    if (nextRoute === 'command') {
+      setCommandRailTab('events');
+    }
     if (nextRoute === 'events') {
       setActiveEventId(null);
     }
     if (nextRoute === 'reports') {
       setReportsSubTab('registry');
     }
+  };
+
+  const handleOpenGapsInCommand = () => {
+    setCommandRailTab('gaps');
+    setRoute('command');
   };
 
   const handleSelectEventScope = (eventId: string) => {
@@ -152,9 +182,17 @@ export default function App() {
     }
   };
 
+  const handleToggleIncludeSample = (next: boolean) => {
+    setIncludeSample(next);
+    setSelectedEventScope('');
+  };
+
   const primaryActionConfig = (() => {
     if (route === 'reports') {
-      return { label: 'Submit Report', handler: () => startReportSubmit(selectedEventScope || undefined) };
+      return {
+        label: 'Submit Report',
+        handler: () => startReportSubmit(selectedEventScope || undefined),
+      };
     }
     if (route === 'evidence') {
       return {
@@ -195,8 +233,14 @@ export default function App() {
         selectedEventId={selectedEventScope}
         onSelectEventScope={handleSelectEventScope}
         unreadAlerts={unreadAlerts}
+        openGapCount={openGapCount}
+        pendingVerificationCount={pendingVerificationCount}
+        includeSample={includeSample}
+        apiHealthy={overviewError === null}
+        onToggleIncludeSample={handleToggleIncludeSample}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
+        onOpenGapsInCommand={handleOpenGapsInCommand}
         onPrimaryAction={primaryActionConfig.handler}
         primaryActionLabel={primaryActionConfig.label}
         profile={profile}
@@ -210,23 +254,36 @@ export default function App() {
             includeSample={includeSample}
             basemapMode={basemapMode}
             timezone={timezone}
-            onToggleIncludeSample={(next) => {
-              setIncludeSample(next);
-              setSelectedEventScope('');
-            }}
+            initialRailTab={commandRailTab}
+            onToggleIncludeSample={handleToggleIncludeSample}
             onRefresh={() => void refreshData()}
             onOpenEvent={openEventWorkspace}
+            onOpenIntelligence={openIntelligenceView}
             onOpenReports={openReportsView}
             onStartReportSubmit={startReportSubmit}
             onOpenEvidence={openEvidenceView}
             onOpenAudit={() => setRoute('audit')}
-            onOpenArchitecture={() => setRoute('architecture')}
             onCreateEvent={() => setCreateEventOpen(true)}
             onCreateGap={() => {
               setGapDefaultEventId(selectedEventScope || allEvents[0]?.id);
               setCreateGapOpen(true);
             }}
             onResolveGap={handleResolveGap}
+          />
+        )}
+
+        {route === 'intelligence' && (
+          <IntelligenceView
+            events={allEvents}
+            reports={reports}
+            evidence={evidence}
+            sources={sources}
+            selectedEventId={selectedEventScope}
+            timezone={timezone}
+            aiProviderConfigured={overview?.serverConfig?.aiProviderConfigured ?? false}
+            onSelectEventScope={handleSelectEventScope}
+            onOpenEvent={openEventWorkspace}
+            onOpenArchitecture={() => setRoute('architecture')}
           />
         )}
 
@@ -239,6 +296,7 @@ export default function App() {
             timezone={timezone}
             onSelectEvent={(id) => setActiveEventId(id)}
             onCreateEvent={() => setCreateEventOpen(true)}
+            onOpenIntelligence={openIntelligenceView}
             onSubmitReportForEvent={(evId) => startReportSubmit(evId)}
             onLogEvidenceForEvent={(_evId, rptId) => {
               setEvidenceInitialReportId(rptId ?? null);

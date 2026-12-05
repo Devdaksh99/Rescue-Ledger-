@@ -3,23 +3,54 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-navy-950: #080d16;
-  --color-navy-900: #0d1522;
-  --color-navy-850: #111b2c;
-  --color-navy-800: #162236;
-  --color-navy-700: #1f304a;
+  /* Dark Graphite Surface Hierarchy */
+  --color-rl-bg: #0D1117;
+  --color-rl-surface: #141A21;
+  --color-rl-elevated: #1B232C;
+  --color-rl-secondary: #222C36;
+
+  /* Text Hierarchy */
+  --color-rl-text: #F2F4F6;
+  --color-rl-text-secondary: #A6B0BA;
+  --color-rl-text-muted: #75818D;
+
+  /* Semantic Operational Signals */
+  --color-rl-critical: #FF555B;
+  --color-rl-warning: #F2A65A;
+  --color-rl-verified: #65C58A;
+  --color-rl-info: #78A9E8;
+}
+
+:root {
+  --rl-bg: #0D1117;
+  --rl-surface: #141A21;
+  --rl-elevated: #1B232C;
+  --rl-secondary: #222C36;
+  --rl-border: rgba(255, 255, 255, 0.08);
+  --rl-border-strong: rgba(255, 255, 255, 0.14);
+  --rl-glass: rgba(20, 26, 33, 0.84);
+  --rl-glass-strong: rgba(20, 26, 33, 0.94);
+  --rl-shadow: 0 18px 42px -16px rgba(0, 0, 0, 0.72);
+  --rl-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #080d16;
-    color: #e2e8f0;
+    background-color: var(--rl-bg);
+    color: #F2F4F6;
     color-scheme: dark;
+    letter-spacing: 0.005em;
+  }
+
+  body {
+    background-color: var(--rl-bg);
+    color: #F2F4F6;
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -30,73 +61,130 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Subtle dark scrollbars */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+    scrollbar-color: rgba(166, 176, 186, 0.22) transparent;
   }
 
   *:focus-visible {
-    outline: 2px solid #38bdf8;
+    outline: 1.5px solid #78A9E8;
     outline-offset: 2px;
+  }
+
+  select option {
+    background-color: #141A21;
+    color: #F2F4F6;
   }
 }
 
-/* Geospatial tactical canvas styling for Leaflet */
+/* Restraint glass panels strictly for map overlays */
+.rl-glass {
+  background-color: var(--rl-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--rl-border);
+  box-shadow: var(--rl-shadow);
+}
+
+.rl-glass-strong {
+  background-color: var(--rl-glass-strong);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--rl-border-strong);
+  box-shadow: var(--rl-shadow);
+}
+
+/* Minimalist graphite surface card (single elevation, hairline border) */
+.rl-surface {
+  background-color: var(--rl-surface);
+  border: 1px solid var(--rl-border);
+}
+
+/* Minimalist graphite input controls */
+.rl-input {
+  background-color: #0D1117;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #F2F4F6;
+  border-radius: 0.5rem;
+  transition: border-color 150ms var(--rl-ease), background-color 150ms var(--rl-ease);
+}
+
+.rl-input::placeholder {
+  color: #616D79;
+}
+
+.rl-input:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.rl-input:focus {
+  border-color: #78A9E8;
+  outline: none;
+}
+
+/* Subtle geospatial dark graphite canvas for Leaflet */
 .rl-map-container {
-  background-color: #070c14;
+  background-color: #0B0F14;
   background-image:
-    linear-gradient(to right, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
-  background-size: 48px 48px;
+    radial-gradient(circle at 50% 45%, rgba(120, 169, 232, 0.035), transparent 62%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 64px 64px, 64px 64px;
   font-family: var(--font-sans);
 }
 
+.rl-map-container .leaflet-tile-pane {
+  filter: saturate(0.18) brightness(0.92) contrast(1.06);
+}
+
 .rl-map-container .leaflet-control-zoom {
-  border: 1px solid rgba(148, 163, 184, 0.2) !important;
-  border-radius: 6px !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 8px !important;
   overflow: hidden;
-  box-shadow: none !important;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.7) !important;
 }
 
 .rl-map-container .leaflet-control-zoom a {
-  background-color: rgba(13, 21, 34, 0.92) !important;
-  color: #cbd5e1 !important;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
+  background-color: rgba(20, 26, 33, 0.86) !important;
+  backdrop-filter: blur(10px);
+  color: #A6B0BA !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
   width: 30px !important;
   height: 30px !important;
-  line-height: 28px !important;
+  line-height: 29px !important;
   font-size: 14px !important;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .rl-map-container .leaflet-control-zoom a:hover {
-  background-color: #162236 !important;
-  color: #f8fafc !important;
+  background-color: #1B232C !important;
+  color: #F2F4F6 !important;
 }
 
 .rl-map-container .leaflet-control-attribution {
-  background: rgba(8, 13, 22, 0.78) !important;
-  color: #64748b !important;
+  background: rgba(13, 17, 23, 0.65) !important;
+  color: #5C6773 !important;
   font-size: 10px !important;
-  padding: 2px 6px !important;
+  padding: 1px 6px !important;
 }
 
 .rl-map-container .leaflet-control-attribution a {
-  color: #94a3b8 !important;
+  color: #75818D !important;
 }
 
 .rl-map-container .leaflet-tooltip {
-  background-color: #0d1522;
-  color: #e2e8f0;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 4px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-  padding: 4px 8px;
+  background-color: rgba(20, 26, 33, 0.94);
+  backdrop-filter: blur(10px);
+  color: #F2F4F6;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.7);
+  font-size: 11.5px;
+  padding: 5px 9px;
 }
 
 .rl-map-container .leaflet-tooltip-top::before {
-  border-top-color: rgba(148, 163, 184, 0.28);
+  border-top-color: rgba(255, 255, 255, 0.12);
 }
 
 @media (prefers-reduced-motion: reduce) {

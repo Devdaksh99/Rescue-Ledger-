@@ -21,8 +21,8 @@ import {
 } from '../../shared/types.ts';
 
 /**
- * Clean, zero-pill semantic indicators pairing restrained color with explicit
- * text labels and geometric icons for color-blind legibility.
+ * Restrained, zero-pill semantic status indicators pairing graphite-calibrated
+ * colors with explicit text labels and geometric icons for accessibility.
  */
 export function VerificationLabel({
   status,
@@ -35,20 +35,29 @@ export function VerificationLabel({
     VerificationStatus,
     { color: string; icon: typeof Circle; textClass?: string }
   > = {
-    verified: { color: 'text-emerald-400', icon: CheckCircle2 },
-    pending_verification: { color: 'text-amber-400', icon: Clock },
-    unreviewed: { color: 'text-slate-400', icon: Circle },
-    disputed: { color: 'text-rose-400', icon: AlertTriangle },
-    rejected: { color: 'text-red-400', icon: XCircle },
-    outdated: { color: 'text-slate-500', icon: History, textClass: 'line-through decoration-slate-600' },
+    verified: { color: 'text-[#65C58A]', icon: CheckCircle2 },
+    pending_verification: { color: 'text-[#F2A65A]', icon: Clock },
+    unreviewed: { color: 'text-[#A6B0BA]', icon: Circle },
+    disputed: { color: 'text-[#FF555B]', icon: AlertTriangle },
+    rejected: { color: 'text-[#E06C75]', icon: XCircle },
+    outdated: {
+      color: 'text-[#75818D]',
+      icon: History,
+      textClass: 'line-through decoration-[#525C66]',
+    },
   };
 
   const { color, icon: Icon, textClass } = config[status];
-  const label = compact && status === 'pending_verification' ? 'Pending' : VERIFICATION_STATUS_LABELS[status];
+  const label =
+    compact && status === 'pending_verification'
+      ? 'Pending'
+      : VERIFICATION_STATUS_LABELS[status];
 
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${color}`}>
-      <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+    <span
+      className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap ${color}`}
+    >
+      <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
       <span className={textClass}>{label}</span>
     </span>
   );
@@ -56,15 +65,15 @@ export function VerificationLabel({
 
 export function EventStatusLabel({ status }: { status: EventStatus }) {
   const colorMap: Record<EventStatus, string> = {
-    active: 'text-rose-400',
-    watch: 'text-amber-400',
-    monitoring: 'text-sky-400',
-    contained: 'text-emerald-400',
-    recovery: 'text-teal-300',
-    archived: 'text-slate-500',
+    active: 'text-[#FF555B]',
+    watch: 'text-[#F2A65A]',
+    monitoring: 'text-[#78A9E8]',
+    contained: 'text-[#65C58A]',
+    recovery: 'text-[#84D2A4]',
+    archived: 'text-[#75818D]',
   };
   return (
-    <span className={`text-xs font-medium whitespace-nowrap ${colorMap[status]}`}>
+    <span className={`text-[11.5px] font-medium whitespace-nowrap ${colorMap[status]}`}>
       {EVENT_STATUS_LABELS[status]}
     </span>
   );
@@ -72,25 +81,29 @@ export function EventStatusLabel({ status }: { status: EventStatus }) {
 
 export function SeverityLabel({ severity }: { severity: SeverityLevel | PriorityLevel }) {
   const map: Record<string, { color: string; text: string }> = {
-    critical: { color: 'text-rose-400', text: 'Critical' },
-    high: { color: 'text-amber-400', text: 'High' },
-    moderate: { color: 'text-sky-300', text: SEVERITY_LABELS.moderate },
-    medium: { color: 'text-sky-300', text: 'Medium' },
-    low: { color: 'text-slate-400', text: 'Low' },
+    critical: { color: 'text-[#FF555B]', text: 'Critical' },
+    high: { color: 'text-[#F2A65A]', text: 'High' },
+    moderate: { color: 'text-[#78A9E8]', text: SEVERITY_LABELS.moderate },
+    medium: { color: 'text-[#78A9E8]', text: 'Medium' },
+    low: { color: 'text-[#A6B0BA]', text: 'Low' },
   };
-  const item = map[severity] ?? { color: 'text-slate-400', text: severity };
-  return <span className={`text-xs font-medium whitespace-nowrap ${item.color}`}>{item.text}</span>;
+  const item = map[severity] ?? { color: 'text-[#A6B0BA]', text: severity };
+  return (
+    <span className={`text-[11.5px] font-medium whitespace-nowrap ${item.color}`}>
+      {item.text}
+    </span>
+  );
 }
 
 export function ReportStatusLabel({ status }: { status: ReportStatus }) {
   const colorMap: Record<ReportStatus, string> = {
-    ingested: 'text-slate-400',
-    reviewed: 'text-sky-400',
-    linked_to_evidence: 'text-emerald-400',
-    flagged: 'text-rose-400',
+    ingested: 'text-[#A6B0BA]',
+    reviewed: 'text-[#78A9E8]',
+    linked_to_evidence: 'text-[#65C58A]',
+    flagged: 'text-[#FF555B]',
   };
   return (
-    <span className={`text-xs font-medium whitespace-nowrap ${colorMap[status]}`}>
+    <span className={`text-[11.5px] font-medium whitespace-nowrap ${colorMap[status]}`}>
       {REPORT_STATUS_LABELS[status]}
     </span>
   );
@@ -98,30 +111,41 @@ export function ReportStatusLabel({ status }: { status: ReportStatus }) {
 
 export function InfraStatusLabel({ status }: { status: InfrastructureStatus }) {
   const map: Record<InfrastructureStatus, { label: string; color: string }> = {
-    operational: { label: 'Operational', color: 'text-emerald-400' },
-    degraded: { label: 'Degraded', color: 'text-amber-400' },
-    offline: { label: 'Offline', color: 'text-rose-400' },
-    unknown: { label: 'Unknown', color: 'text-slate-400' },
+    operational: { label: 'Operational', color: 'text-[#65C58A]' },
+    degraded: { label: 'Degraded', color: 'text-[#F2A65A]' },
+    offline: { label: 'Offline', color: 'text-[#FF555B]' },
+    unknown: { label: 'Unknown', color: 'text-[#75818D]' },
   };
   const cfg = map[status];
-  return <span className={`text-xs font-medium whitespace-nowrap ${cfg.color}`}>{cfg.label}</span>;
+  return (
+    <span className={`text-[11.5px] font-medium whitespace-nowrap ${cfg.color}`}>
+      {cfg.label}
+    </span>
+  );
 }
 
 export function AlertSeverityLabel({ severity }: { severity: AlertSeverity }) {
   const map: Record<AlertSeverity, { label: string; color: string }> = {
-    critical: { label: 'Critical', color: 'text-rose-400' },
-    warning: { label: 'Warning', color: 'text-amber-400' },
-    advisory: { label: 'Advisory', color: 'text-sky-400' },
-    info: { label: 'Notice', color: 'text-slate-400' },
+    critical: { label: 'Critical', color: 'text-[#FF555B]' },
+    warning: { label: 'Warning', color: 'text-[#F2A65A]' },
+    advisory: { label: 'Advisory', color: 'text-[#78A9E8]' },
+    info: { label: 'Notice', color: 'text-[#A6B0BA]' },
   };
   const cfg = map[severity];
-  return <span className={`text-xs font-medium whitespace-nowrap ${cfg.color}`}>{cfg.label}</span>;
+  return (
+    <span className={`text-[11.5px] font-medium whitespace-nowrap ${cfg.color}`}>
+      {cfg.label}
+    </span>
+  );
 }
 
 export function SampleMarker() {
   return (
-    <span className="text-[11px] font-mono text-amber-300/80 whitespace-nowrap" title="Illustrative demonstration record — not real confirmed operational data">
-      Sample
+    <span
+      className="text-[10.5px] font-mono text-[#F2A65A]/80 whitespace-nowrap"
+      title="Illustrative demonstration record — not real confirmed operational data"
+    >
+      Demo data
     </span>
   );
 }
@@ -129,35 +153,35 @@ export function SampleMarker() {
 export function verificationHexColor(status: VerificationStatus): string {
   switch (status) {
     case 'verified':
-      return '#34d399';
+      return '#65C58A';
     case 'pending_verification':
-      return '#fbbf24';
+      return '#F2A65A';
     case 'disputed':
-      return '#fb7185';
+      return '#FF555B';
     case 'rejected':
-      return '#f87171';
+      return '#E06C75';
     case 'outdated':
-      return '#64748b';
+      return '#5C6773';
     case 'unreviewed':
     default:
-      return '#94a3b8';
+      return '#A6B0BA';
   }
 }
 
 export function eventStatusHexColor(status: EventStatus): string {
   switch (status) {
     case 'active':
-      return '#f43f5e';
+      return '#FF555B';
     case 'watch':
-      return '#f59e0b';
+      return '#F2A65A';
     case 'monitoring':
-      return '#38bdf8';
+      return '#78A9E8';
     case 'contained':
-      return '#34d399';
+      return '#65C58A';
     case 'recovery':
-      return '#2dd4bf';
+      return '#84D2A4';
     case 'archived':
     default:
-      return '#64748b';
+      return '#75818D';
   }
 }

@@ -4,6 +4,7 @@ import {
   ExternalLink,
   Loader2,
   Lock,
+  Search,
   ShieldPlus,
   X,
 } from 'lucide-react';
@@ -36,6 +37,7 @@ import {
 } from '../lib/format.ts';
 import { CoordinatePickerMap } from './GeoIntelligenceMap.tsx';
 import { ReportStatusLabel, SampleMarker } from './StatusIndicators.tsx';
+import { EmptyState, SectionHeader, SegmentedTabs } from './ui/WorkspacePrimitives.tsx';
 
 interface ReportsViewProps {
   events: DisasterEvent[];
@@ -69,11 +71,11 @@ export function ReportsView({
   onDataChanged,
 }: ReportsViewProps) {
   const [subTab, setSubTab] = useState<'registry' | 'submit' | 'pipelines'>(initialSubTab);
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | ReportStatus>('all');
   const [eventFilter, setEventFilter] = useState<string>('all');
+  const [query, setQuery] = useState('');
   const [adapters, setAdapters] = useState<ArchitectureResponse['ingestionAdapters']>([]);
 
-  // Sync subTab when user clicks "Submit report" shortcut from another view
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
@@ -116,7 +118,6 @@ export function ReportsView({
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
-  // Inherit default location when user chooses an event
   useEffect(() => {
     if (defaultEventId) setEventId(defaultEventId);
   }, [defaultEventId]);
@@ -223,57 +224,58 @@ export function ReportsView({
   const filteredReports = reports.filter((r) => {
     if (statusFilter !== 'all' && r.status !== statusFilter) return false;
     if (eventFilter !== 'all' && r.eventId !== eventFilter) return false;
+    if (query.trim()) {
+      const q = query.trim().toLowerCase();
+      return (
+        r.title.toLowerCase().includes(q) ||
+        r.id.toLowerCase().includes(q) ||
+        r.rawContent.toLowerCase().includes(q) ||
+        r.source.name.toLowerCase().includes(q) ||
+        r.location.name.toLowerCase().includes(q)
+      );
+    }
     return true;
   });
 
   const activeReport = reports.find((r) => r.id === selectedReportId) ?? null;
 
-  return (
-    <div className="p-4 lg:p-6 space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-lg font-semibold text-slate-100">
-            Report & Information Ingestion
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Every ingested report preserves its original author text intact with a SHA-256 integrity hash and source attribution.
-          </p>
-        </div>
+  const statusTabOptions = [
+    { value: 'all' as const, label: 'All', count: reports.length },
+    ...REPORT_STATUSES.map((s) => ({
+      value: s,
+      label: REPORT_STATUS_LABELS[s],
+      count: reports.filter((r) => r.status === s).length,
+    })),
+  ];
 
-        <div className="flex items-center gap-0.5 bg-[#0d1522] p-0.5 rounded-md border border-slate-800">
-          {(
-            [
-              ['registry', `Submitted Reports (${reports.length})`],
-              ['submit', 'Submit Manual Report'],
-              ['pipelines', 'Ingestion Adapters'],
-            ] as const
-          ).map(([tab, label]) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setSubTab(tab)}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                subTab === tab
-                  ? 'bg-[#162236] text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+  return (
+    <div className="p-5 lg:p-7 space-y-5 max-w-[1600px] mx-auto">
+      <SectionHeader
+        title="Report & Information Ingestion"
+        subtitle="Every ingested report preserves its original author text verbatim with a SHA-256 integrity hash and source attribution."
+        action={
+          <SegmentedTabs
+            value={subTab}
+            onChange={setSubTab}
+            options={[
+              { value: 'registry', label: 'Submitted Reports', count: reports.length },
+              { value: 'submit', label: 'Submit Manual Report' },
+              { value: 'pipelines', label: 'Ingestion Adapters' },
+            ]}
+          />
+        }
+      />
 
       {formSuccess && (
-        <div className="px-4 py-2.5 bg-emerald-950/40 border border-emerald-800/70 rounded-md flex items-center justify-between gap-3 text-xs text-emerald-200">
+        <div className="px-4 py-2.5 bg-[#65C58A]/10 border border-[#65C58A]/30 rounded-lg flex items-center justify-between gap-3 text-xs text-[#F2F4F6]">
           <span className="inline-flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#65C58A] shrink-0" />
             <span>{formSuccess}</span>
           </span>
           <button
             type="button"
             onClick={() => setFormSuccess(null)}
-            className="text-emerald-300 hover:text-white"
+            className="text-[#A6B0BA] hover:text-[#F2F4F6] transition-colors"
             aria-label="Dismiss message"
           >
             <X className="w-3.5 h-3.5" />
@@ -281,15 +283,26 @@ export function ReportsView({
         </div>
       )}
 
-      {/* Sub-view 1: Submitted Reports Registry + Inspector */}
+      {/* Sub-view 1: Submitted Reports Registry + Sticky Inspector */}
       {subTab === 'registry' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-[#75818D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search title, ID, source, text..."
+                className="rl-input w-full pl-8 pr-3 py-1.5 text-xs"
+              />
+            </div>
+
             <select
               aria-label="Filter reports by event"
               value={eventFilter}
               onChange={(e) => setEventFilter(e.target.value)}
-              className="bg-[#0d1522] border border-slate-800 rounded-md px-3 py-1.5 text-xs text-slate-200"
+              className="rl-input px-3 py-1.5 text-xs"
             >
               <option value="all">All events</option>
               {events.map((ev) => (
@@ -299,53 +312,47 @@ export function ReportsView({
               ))}
             </select>
 
-            <div className="flex items-center gap-0.5 bg-[#0d1522] p-0.5 rounded-md border border-slate-800 overflow-x-auto">
-              {(['all', ...REPORT_STATUSES] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setStatusFilter(s)}
-                  className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
-                    statusFilter === s
-                      ? 'bg-[#162236] text-slate-100'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {s === 'all' ? 'All statuses' : REPORT_STATUS_LABELS[s]}
-                </button>
-              ))}
-            </div>
+            <SegmentedTabs
+              compact
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={statusTabOptions}
+            />
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             <div
               className={`${
                 activeReport ? 'xl:col-span-7' : 'xl:col-span-12'
-              } border border-slate-800/90 rounded-md bg-[#0d1522] overflow-x-auto`}
+              } rl-surface rounded-xl overflow-x-auto`}
             >
               {filteredReports.length === 0 ? (
-                <div className="p-10 text-center text-xs text-slate-400 space-y-3">
-                  <p>No ingested reports match the current filter.</p>
-                  <button
-                    type="button"
-                    onClick={() => setSubTab('submit')}
-                    className="px-3.5 py-2 bg-sky-400 text-slate-950 font-semibold rounded-md"
-                  >
-                    Submit first report
-                  </button>
-                </div>
+                <EmptyState
+                  title="No ingested reports match the current filter"
+                  description="Adjust filters above or submit a new field report with source attribution."
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setSubTab('submit')}
+                      className="px-3.5 py-2 text-xs font-medium bg-[#F2F4F6] hover:bg-white text-[#0D1117] rounded-lg transition-colors"
+                    >
+                      Submit first report
+                    </button>
+                  }
+                />
               ) : (
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[11px] text-slate-400 bg-[#0b121e]">
+                    <tr className="border-b border-white/[0.08] text-[11px] text-[#75818D] bg-[#141A21]">
                       <th className="py-2.5 px-4 font-medium">ID</th>
                       <th className="py-2.5 px-4 font-medium">Report title</th>
                       <th className="py-2.5 px-4 font-medium">Source</th>
+                      {!activeReport && <th className="py-2.5 px-4 font-medium text-right">Evidence</th>}
                       <th className="py-2.5 px-4 font-medium">Status</th>
                       <th className="py-2.5 px-4 font-medium text-right">Observed</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/75">
+                  <tbody className="divide-y divide-white/[0.06]">
                     {filteredReports.map((rpt) => {
                       const isSel = activeReport?.id === rpt.id;
                       return (
@@ -353,18 +360,18 @@ export function ReportsView({
                           key={rpt.id}
                           onClick={() => onSelectReport(rpt.id)}
                           className={`cursor-pointer transition-colors ${
-                            isSel ? 'bg-[#162236]' : 'hover:bg-[#111b2c]'
+                            isSel ? 'bg-[#222C36]/80' : 'hover:bg-[#1B232C]/70'
                           }`}
                         >
-                          <td className="py-3 px-4 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                          <td className="py-3 px-4 font-mono text-[11px] text-[#75818D] whitespace-nowrap">
                             {rpt.id}
                           </td>
                           <td className="py-3 px-4 max-w-xs">
-                            <div className="font-medium text-slate-100 truncate">{rpt.title}</div>
-                            <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
-                              <span className="font-mono">{rpt.eventCode}</span>
+                            <div className="font-medium text-[#F2F4F6] truncate">{rpt.title}</div>
+                            <div className="text-[11px] text-[#75818D] flex items-center gap-1.5 mt-0.5 truncate">
+                              <span className="font-mono text-[#A6B0BA]">{rpt.eventCode}</span>
                               <span aria-hidden="true">·</span>
-                              <span>{rpt.location.name}</span>
+                              <span className="truncate">{rpt.location.name}</span>
                               {rpt.isSample && (
                                 <>
                                   <span aria-hidden="true">·</span>
@@ -373,13 +380,18 @@ export function ReportsView({
                               )}
                             </div>
                           </td>
-                          <td className="py-3 px-4 text-slate-300 max-w-[180px] truncate">
+                          <td className="py-3 px-4 text-[#A6B0BA] max-w-[180px] truncate">
                             {rpt.source.name}
                           </td>
+                          {!activeReport && (
+                            <td className="py-3 px-4 text-right font-mono tabular-nums text-[#A6B0BA]">
+                              {rpt.evidenceCount ?? 0}
+                            </td>
+                          )}
                           <td className="py-3 px-4 whitespace-nowrap">
                             <ReportStatusLabel status={rpt.status} />
                           </td>
-                          <td className="py-3 px-4 font-mono tabular-nums text-[11px] text-slate-400 text-right whitespace-nowrap">
+                          <td className="py-3 px-4 font-mono tabular-nums text-[11px] text-[#75818D] text-right whitespace-nowrap">
                             {formatShortTime(rpt.observationAt, timezone)}
                           </td>
                         </tr>
@@ -391,13 +403,13 @@ export function ReportsView({
             </div>
 
             {activeReport && (
-              <aside className="xl:col-span-5 border border-slate-800 rounded-md bg-[#0d1522] p-5 space-y-4 text-xs">
+              <aside className="xl:col-span-5 xl:sticky xl:top-5 rl-surface rounded-xl p-5 space-y-4 text-xs">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-400 font-mono">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#75818D] font-mono">
                       <span>{activeReport.id}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-sans">
+                      <span className="font-sans text-[#A6B0BA]">
                         {INGESTION_CHANNEL_LABELS[activeReport.ingestionChannel]}
                       </span>
                       {activeReport.isSample && (
@@ -407,7 +419,7 @@ export function ReportsView({
                         </>
                       )}
                     </div>
-                    <h2 className="text-sm font-semibold text-slate-100 mt-1 leading-snug">
+                    <h2 className="font-display text-sm font-medium text-[#F2F4F6] mt-1 leading-snug">
                       {activeReport.title}
                     </h2>
                   </div>
@@ -415,7 +427,7 @@ export function ReportsView({
                     type="button"
                     onClick={() => onSelectReport(null)}
                     aria-label="Close report inspector"
-                    className="p-1 text-slate-400 hover:text-slate-100"
+                    className="p-1.5 text-[#75818D] hover:text-[#F2F4F6] rounded-lg hover:bg-white/[0.06] transition-colors shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -423,69 +435,69 @@ export function ReportsView({
 
                 {/* Immutable original content panel */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-300">
-                      <Lock className="w-3 h-3 text-sky-400" />
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#75818D]">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[#A6B0BA]">
+                      <Lock className="w-3 h-3 text-[#78A9E8]" />
                       Original report content (immutable)
                     </span>
-                    <span className="font-mono text-slate-500" title={activeReport.contentHash}>
+                    <span className="font-mono text-[#75818D] tabular-nums" title={activeReport.contentHash}>
                       SHA-256 {truncateHash(activeReport.contentHash)}
                     </span>
                   </div>
-                  <pre className="whitespace-pre-wrap break-words font-sans text-xs text-slate-200 bg-[#080d16] border border-slate-800 rounded-md p-3.5 leading-relaxed max-h-60 overflow-y-auto">
+                  <pre className="whitespace-pre-wrap break-words font-sans text-xs text-[#F2F4F6]/90 bg-[#0D1117] border border-white/[0.07] rounded-lg p-3.5 leading-relaxed max-h-60 overflow-y-auto">
                     {activeReport.rawContent}
                   </pre>
                 </div>
 
                 {/* Structured provenance metadata */}
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-2 border-t border-slate-800/80 text-[11px]">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 pt-3 border-t border-white/[0.07] text-[11px]">
                   <div>
-                    <dt className="text-slate-500">Source</dt>
-                    <dd className="text-slate-200 font-medium mt-0.5">{activeReport.source.name}</dd>
-                    <dd className="text-slate-400">
+                    <dt className="text-[#75818D]">Source</dt>
+                    <dd className="text-[#F2F4F6] font-medium mt-0.5">{activeReport.source.name}</dd>
+                    <dd className="text-[#A6B0BA]">
                       {SOURCE_TYPE_LABELS[activeReport.source.sourceType]}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Reliability tier</dt>
-                    <dd className="text-slate-200 mt-0.5">
+                    <dt className="text-[#75818D]">Reliability tier</dt>
+                    <dd className="text-[#F2F4F6] mt-0.5">
                       {RELIABILITY_TIER_LABELS[activeReport.source.reliabilityTier]}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Observed timestamp</dt>
-                    <dd className="font-mono tabular-nums text-slate-200 mt-0.5">
+                    <dt className="text-[#75818D]">Observed timestamp</dt>
+                    <dd className="font-mono tabular-nums text-[#F2F4F6] mt-0.5">
                       {formatTimestamp(activeReport.observationAt, timezone)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Ingested timestamp</dt>
-                    <dd className="font-mono tabular-nums text-slate-200 mt-0.5">
+                    <dt className="text-[#75818D]">Ingested timestamp</dt>
+                    <dd className="font-mono tabular-nums text-[#F2F4F6] mt-0.5">
                       {formatTimestamp(activeReport.ingestedAt, timezone)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Location</dt>
-                    <dd className="text-slate-200 mt-0.5">
+                    <dt className="text-[#75818D]">Location</dt>
+                    <dd className="text-[#F2F4F6] mt-0.5">
                       {activeReport.location.name}, {activeReport.location.country}
                     </dd>
-                    <dd className="font-mono tabular-nums text-slate-400">
+                    <dd className="font-mono tabular-nums text-[#75818D]">
                       {formatCoords(activeReport.location.latitude, activeReport.location.longitude)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Associated event</dt>
+                    <dt className="text-[#75818D]">Associated event</dt>
                     <dd className="mt-0.5">
                       <button
                         type="button"
                         onClick={() => onOpenEvent(activeReport.eventId)}
-                        className="text-sky-400 hover:text-sky-300 font-mono"
+                        className="text-[#78A9E8] hover:underline font-mono"
                       >
                         {activeReport.eventCode}
                       </button>
                     </dd>
                     {activeReport.externalRef && (
-                      <dd className="text-slate-400 font-mono truncate">
+                      <dd className="text-[#75818D] font-mono truncate">
                         Ref: {activeReport.externalRef}
                       </dd>
                     )}
@@ -497,7 +509,7 @@ export function ReportsView({
                     href={getSafeExternalUrl(activeReport.source.contactOrUrl)!}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-[11px] text-sky-400 hover:text-sky-300"
+                    className="inline-flex items-center gap-1.5 text-[11px] text-[#78A9E8] hover:underline"
                   >
                     <span>Open source reference URL</span>
                     <ExternalLink className="w-3 h-3" />
@@ -505,9 +517,9 @@ export function ReportsView({
                 )}
 
                 {/* Workflow status + Promote to Evidence */}
-                <div className="pt-3 border-t border-slate-800 space-y-3">
+                <div className="pt-3.5 border-t border-white/[0.07] space-y-3">
                   <div className="flex items-center justify-between gap-3">
-                    <label htmlFor="rpt-status-select" className="text-[11px] text-slate-400">
+                    <label htmlFor="rpt-status-select" className="text-[11px] text-[#A6B0BA]">
                       Workflow status
                     </label>
                     <select
@@ -517,7 +529,7 @@ export function ReportsView({
                       onChange={(e) =>
                         void handleStatusChange(activeReport.id, e.target.value as ReportStatus)
                       }
-                      className="bg-[#080d16] border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-100"
+                      className="rl-input px-2.5 py-1.5 text-xs"
                     >
                       {REPORT_STATUSES.map((s) => (
                         <option key={s} value={s}>
@@ -530,7 +542,7 @@ export function ReportsView({
                   <button
                     type="button"
                     onClick={() => onPromoteToEvidence(activeReport)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-md transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-[#0D1117] bg-[#F2F4F6] hover:bg-white rounded-lg transition-colors"
                   >
                     <ShieldPlus className="w-3.5 h-3.5" />
                     <span>
@@ -548,24 +560,24 @@ export function ReportsView({
       {subTab === 'submit' && (
         <form
           onSubmit={handleSubmitReport}
-          className="max-w-3xl border border-slate-800 rounded-md bg-[#0d1522] p-6 space-y-5 text-xs"
+          className="max-w-3xl rl-surface rounded-xl p-6 space-y-5 text-xs"
         >
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">Submit Manual Report</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <h2 className="font-display text-sm font-medium text-[#F2F4F6]">Submit Manual Report</h2>
+            <p className="text-xs text-[#75818D] mt-0.5">
               Once ingested, the original report text is hashed (SHA-256) and locked against modification.
             </p>
           </div>
 
           {formError && (
-            <div className="p-3 bg-rose-950/50 border border-rose-800/70 rounded text-rose-200">
+            <div className="p-3 bg-[#FF555B]/10 border border-[#FF555B]/30 rounded-lg text-[#FF555B]">
               {formError}
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
-              <label htmlFor="rpt-event" className="block text-slate-300 font-medium mb-1">
+              <label htmlFor="rpt-event" className="block text-[#A6B0BA] font-medium mb-1.5">
                 Associated disaster event *
               </label>
               <div className="flex gap-2">
@@ -574,7 +586,7 @@ export function ReportsView({
                   required
                   value={effectiveEventId}
                   onChange={(e) => setEventId(e.target.value)}
-                  className="flex-1 bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                  className="rl-input flex-1 px-3 py-2 text-xs"
                 >
                   {events.map((ev) => (
                     <option key={ev.id} value={ev.id}>
@@ -585,7 +597,7 @@ export function ReportsView({
                 <button
                   type="button"
                   onClick={() => copyEventLocation(effectiveEventId)}
-                  className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-md text-[11px] whitespace-nowrap"
+                  className="px-3 py-2 bg-[#1B232C] hover:bg-[#222C36] border border-white/[0.08] text-[#F2F4F6] rounded-lg text-[11px] whitespace-nowrap transition-colors"
                 >
                   Use event location
                 </button>
@@ -593,7 +605,7 @@ export function ReportsView({
             </div>
 
             <div className="sm:col-span-2">
-              <label htmlFor="rpt-title" className="block text-slate-300 font-medium mb-1">
+              <label htmlFor="rpt-title" className="block text-[#A6B0BA] font-medium mb-1.5">
                 Report title *
               </label>
               <input
@@ -605,12 +617,12 @@ export function ReportsView({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Field Radio Check-In: North Causeway Water Depth"
-                className="w-full bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                className="rl-input w-full px-3 py-2 text-xs"
               />
             </div>
 
             <div>
-              <label htmlFor="rpt-obs" className="block text-slate-300 font-medium mb-1">
+              <label htmlFor="rpt-obs" className="block text-[#A6B0BA] font-medium mb-1.5">
                 Observation / event timestamp (UTC) *
               </label>
               <input
@@ -619,12 +631,12 @@ export function ReportsView({
                 required
                 value={observationAt}
                 onChange={(e) => setObservationAt(e.target.value)}
-                className="w-full bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs font-mono text-slate-100"
+                className="rl-input w-full px-3 py-2 text-xs font-mono"
               />
             </div>
 
             <div>
-              <label htmlFor="rpt-pub" className="block text-slate-300 font-medium mb-1">
+              <label htmlFor="rpt-pub" className="block text-[#A6B0BA] font-medium mb-1.5">
                 Publication timestamp (UTC, optional)
               </label>
               <input
@@ -632,36 +644,27 @@ export function ReportsView({
                 type="datetime-local"
                 value={publishedAt}
                 onChange={(e) => setPublishedAt(e.target.value)}
-                className="w-full bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs font-mono text-slate-100"
+                className="rl-input w-full px-3 py-2 text-xs font-mono"
               />
             </div>
           </div>
 
           {/* Source provenance */}
-          <div className="pt-4 border-t border-slate-800 space-y-3">
+          <div className="pt-4 border-t border-white/[0.07] space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-slate-200">Source Provenance *</span>
-              <div className="flex items-center gap-0.5 bg-[#080d16] p-0.5 rounded border border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setSourceMode('existing')}
-                  disabled={sources.length === 0}
-                  className={`px-2.5 py-1 text-[11px] rounded ${
-                    sourceMode === 'existing' ? 'bg-[#162236] text-slate-100' : 'text-slate-400'
-                  }`}
-                >
-                  Existing source
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSourceMode('new')}
-                  className={`px-2.5 py-1 text-[11px] rounded ${
-                    sourceMode === 'new' ? 'bg-[#162236] text-slate-100' : 'text-slate-400'
-                  }`}
-                >
-                  New source
-                </button>
-              </div>
+              <span className="font-medium text-[#F2F4F6]">Source Provenance *</span>
+              <SegmentedTabs
+                compact
+                value={sourceMode}
+                onChange={(next) => {
+                  if (next === 'existing' && sources.length === 0) return;
+                  setSourceMode(next);
+                }}
+                options={[
+                  { value: 'existing', label: 'Existing source' },
+                  { value: 'new', label: 'New source' },
+                ]}
+              />
             </div>
 
             {sourceMode === 'existing' ? (
@@ -669,7 +672,7 @@ export function ReportsView({
                 aria-label="Select existing source"
                 value={sourceId}
                 onChange={(e) => setSourceId(e.target.value)}
-                className="w-full bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                className="rl-input w-full px-3 py-2 text-xs"
               >
                 {sources.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -685,13 +688,13 @@ export function ReportsView({
                   value={newSrcName}
                   onChange={(e) => setNewSrcName(e.target.value)}
                   placeholder="Source name * (e.g. District Hydro Station 12)"
-                  className="bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                  className="rl-input px-3 py-2 text-xs"
                 />
                 <select
                   aria-label="Source type"
                   value={newSrcType}
                   onChange={(e) => setNewSrcType(e.target.value as SourceType)}
-                  className="bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                  className="rl-input px-3 py-2 text-xs"
                 >
                   {SOURCE_TYPES.map((t) => (
                     <option key={t} value={t}>
@@ -704,13 +707,13 @@ export function ReportsView({
                   value={newSrcOrg}
                   onChange={(e) => setNewSrcOrg(e.target.value)}
                   placeholder="Organization (optional)"
-                  className="bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                  className="rl-input px-3 py-2 text-xs"
                 />
                 <select
                   aria-label="Reliability tier"
                   value={newSrcTier}
                   onChange={(e) => setNewSrcTier(e.target.value as ReliabilityTier)}
-                  className="bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                  className="rl-input px-3 py-2 text-xs"
                 >
                   {RELIABILITY_TIERS.map((tier) => (
                     <option key={tier} value={tier}>
@@ -723,7 +726,7 @@ export function ReportsView({
                   value={newSrcContact}
                   onChange={(e) => setNewSrcContact(e.target.value)}
                   placeholder="Source URL (https://...) or radio/contact reference"
-                  className="sm:col-span-2 bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                  className="rl-input sm:col-span-2 px-3 py-2 text-xs"
                 />
               </div>
             )}
@@ -733,13 +736,13 @@ export function ReportsView({
               value={externalRef}
               onChange={(e) => setExternalRef(e.target.value)}
               placeholder="External bulletin / dispatch ID (optional, e.g. MET-BUL-2026-19)"
-              className="w-full bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs font-mono text-slate-100"
+              className="rl-input w-full px-3 py-2 text-xs font-mono"
             />
           </div>
 
           {/* Location */}
-          <div className="pt-4 border-t border-slate-800 space-y-3">
-            <span className="font-semibold text-slate-200 block">Observation Location *</span>
+          <div className="pt-4 border-t border-white/[0.07] space-y-3">
+            <span className="font-medium text-[#F2F4F6] block">Observation Location *</span>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
                 type="text"
@@ -747,14 +750,14 @@ export function ReportsView({
                 value={locName}
                 onChange={(e) => setLocName(e.target.value)}
                 placeholder="Locality / site name *"
-                className="bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                className="rl-input px-3 py-2 text-xs"
               />
               <input
                 type="text"
                 value={locRegion}
                 onChange={(e) => setLocRegion(e.target.value)}
                 placeholder="Region / district"
-                className="bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                className="rl-input px-3 py-2 text-xs"
               />
               <input
                 type="text"
@@ -762,7 +765,7 @@ export function ReportsView({
                 value={locCountry}
                 onChange={(e) => setLocCountry(e.target.value)}
                 placeholder="Country *"
-                className="bg-[#080d16] border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-100"
+                className="rl-input px-3 py-2 text-xs"
               />
             </div>
 
@@ -778,7 +781,7 @@ export function ReportsView({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="rpt-lat" className="block text-[11px] text-slate-400 mb-1">
+                <label htmlFor="rpt-lat" className="block text-[11px] text-[#75818D] mb-1">
                   Latitude *
                 </label>
                 <input
@@ -788,11 +791,11 @@ export function ReportsView({
                   required
                   value={latitude}
                   onChange={(e) => setLatitude(e.target.value)}
-                  className="w-full bg-[#080d16] border border-slate-700 rounded-md px-3 py-1.5 text-xs font-mono tabular-nums text-slate-100"
+                  className="rl-input w-full px-3 py-1.5 text-xs font-mono tabular-nums"
                 />
               </div>
               <div>
-                <label htmlFor="rpt-lng" className="block text-[11px] text-slate-400 mb-1">
+                <label htmlFor="rpt-lng" className="block text-[11px] text-[#75818D] mb-1">
                   Longitude *
                 </label>
                 <input
@@ -802,15 +805,15 @@ export function ReportsView({
                   required
                   value={longitude}
                   onChange={(e) => setLongitude(e.target.value)}
-                  className="w-full bg-[#080d16] border border-slate-700 rounded-md px-3 py-1.5 text-xs font-mono tabular-nums text-slate-100"
+                  className="rl-input w-full px-3 py-1.5 text-xs font-mono tabular-nums"
                 />
               </div>
             </div>
           </div>
 
           {/* Original immutable content */}
-          <div className="pt-4 border-t border-slate-800 space-y-2">
-            <label htmlFor="rpt-content" className="block font-semibold text-slate-200">
+          <div className="pt-4 border-t border-white/[0.07] space-y-2">
+            <label htmlFor="rpt-content" className="block font-medium text-[#F2F4F6]">
               Original report content (stored verbatim) *
             </label>
             <textarea
@@ -822,27 +825,29 @@ export function ReportsView({
               value={rawContent}
               onChange={(e) => setRawContent(e.target.value)}
               placeholder="Paste or transcribe the original message, advisory, gauge reading, or field dispatch without altering source wording..."
-              className="w-full bg-[#080d16] border border-slate-700 rounded-md px-3 py-2.5 text-xs text-slate-100 leading-relaxed focus:border-sky-400 focus:outline-none"
+              className="rl-input w-full px-3 py-2.5 text-xs leading-relaxed"
             />
           </div>
 
           {/* Optional immediate Evidence creation */}
-          <div className="p-3.5 bg-[#080d16] border border-slate-800 rounded-md flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex items-center gap-2 cursor-pointer text-slate-200">
+          <div className="p-3.5 bg-[#0D1117] border border-white/[0.07] rounded-lg flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2.5 cursor-pointer text-[#F2F4F6]">
               <input
                 type="checkbox"
                 checked={createEvidenceRecord}
                 onChange={(e) => setCreateEvidenceRecord(e.target.checked)}
-                className="accent-sky-400"
+                className="accent-[#78A9E8]"
               />
-              <span>Also create an initial <strong>Unreviewed</strong> record in the Evidence Ledger</span>
+              <span>
+                Also create an initial <strong className="font-medium text-[#F2A65A]">Unreviewed</strong> record in the Evidence Ledger
+              </span>
             </label>
             {createEvidenceRecord && (
               <select
                 aria-label="Evidence type"
                 value={evidenceType}
                 onChange={(e) => setEvidenceType(e.target.value as EvidenceType)}
-                className="bg-[#0d1522] border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-100"
+                className="rl-input px-2.5 py-1 text-xs"
               >
                 {EVIDENCE_TYPES.map((t) => (
                   <option key={t} value={t}>
@@ -853,18 +858,18 @@ export function ReportsView({
             )}
           </div>
 
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
+          <div className="pt-4 border-t border-white/[0.07] flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={() => setSubTab('registry')}
-              className="px-4 py-2 text-xs text-slate-300 hover:text-white bg-slate-800 rounded-md"
+              className="px-4 py-2 text-xs text-[#A6B0BA] hover:text-[#F2F4F6] bg-[#1B232C] hover:bg-[#222C36] border border-white/[0.08] rounded-lg transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || events.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 disabled:opacity-60 rounded-md"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-[#0D1117] bg-[#F2F4F6] hover:bg-white disabled:opacity-50 rounded-lg transition-colors"
             >
               {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>Ingest & Preserve Report</span>
@@ -875,30 +880,31 @@ export function ReportsView({
 
       {/* Sub-view 3: Modular Ingestion Adapters */}
       {subTab === 'pipelines' && (
-        <div className="border border-slate-800 rounded-md bg-[#0d1522] divide-y divide-slate-800/80 text-xs">
-          <div className="px-5 py-3.5 bg-[#0b121e] text-slate-400">
-            Modular backend adapter contract: every future connector normalizes into the shared immutable <span className="font-mono text-slate-200">reports</span> schema with SHA-256 hashing and source attribution.
+        <div className="rl-surface rounded-xl divide-y divide-white/[0.06] text-xs overflow-hidden">
+          <div className="px-5 py-3.5 bg-[#0D1117]/60 text-[#A6B0BA]">
+            Modular backend adapter contract: every future connector normalizes into the shared immutable{' '}
+            <span className="font-mono text-[#F2F4F6]">reports</span> schema with SHA-256 hashing and source attribution.
           </div>
           {adapters.map((adapter) => (
             <div
               key={adapter.channel}
-              className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#1B232C]/40 transition-colors"
             >
               <div className="space-y-1 max-w-2xl">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-100">{adapter.label}</span>
-                  <span className="text-slate-600" aria-hidden="true">·</span>
-                  <span className="font-mono text-[11px] text-slate-500">{adapter.channel}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-[#F2F4F6]">{adapter.label}</span>
+                  <span className="text-[#75818D]" aria-hidden="true">·</span>
+                  <span className="font-mono text-[11px] text-[#75818D]">{adapter.channel}</span>
                 </div>
-                <p className="text-slate-300 leading-relaxed">{adapter.description}</p>
-                <div className="text-[11px] text-slate-500">
+                <p className="text-[#A6B0BA] leading-relaxed">{adapter.description}</p>
+                <div className="text-[11px] text-[#75818D]">
                   Formats: {adapter.acceptedFormats.join(', ')}
                 </div>
               </div>
-              <div className="shrink-0 text-right">
+              <div className="shrink-0 sm:text-right">
                 <div
                   className={`text-xs font-medium ${
-                    adapter.status === 'active' ? 'text-emerald-400' : 'text-slate-400'
+                    adapter.status === 'active' ? 'text-[#65C58A]' : 'text-[#75818D]'
                   }`}
                 >
                   {adapter.status === 'active' ? 'Active' : `Planned (${adapter.stageTarget})`}
@@ -907,7 +913,7 @@ export function ReportsView({
                   <button
                     type="button"
                     onClick={() => setSubTab('submit')}
-                    className="mt-1.5 text-[11px] text-sky-400 hover:text-sky-300 font-medium"
+                    className="mt-1.5 text-[11px] text-[#78A9E8] hover:underline font-medium"
                   >
                     Open manual form →
                   </button>

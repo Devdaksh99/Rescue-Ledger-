@@ -3,6 +3,13 @@ import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import type { AuditRecord, DisasterEvent } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { formatTimestamp } from '../lib/format.ts';
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  SectionHeader,
+  SegmentedTabs,
+} from './ui/WorkspacePrimitives.tsx';
 
 interface AuditLogViewProps {
   events: DisasterEvent[];
@@ -24,6 +31,8 @@ const ENTITY_FILTERS = [
   'profile',
 ] as const;
 
+type EntityFilter = (typeof ENTITY_FILTERS)[number];
+
 export function AuditLogView({
   events,
   timezone,
@@ -31,7 +40,7 @@ export function AuditLogView({
   onOpenEvidence,
   onOpenReport,
 }: AuditLogViewProps) {
-  const [entityType, setEntityType] = useState<string>('all');
+  const [entityType, setEntityType] = useState<EntityFilter>('all');
   const [eventId, setEventId] = useState<string>('');
   const [records, setRecords] = useState<AuditRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,50 +76,38 @@ export function AuditLogView({
   };
 
   return (
-    <div className="p-4 lg:p-6 space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-lg font-semibold text-slate-100">
-            Audit & Accountability Log
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Append-only server record of event creation, status changes, immutable report ingestions, and verification updates.
-          </p>
-        </div>
+    <div className="p-5 lg:p-7 space-y-5 max-w-[1600px] mx-auto">
+      <SectionHeader
+        title="Audit & Accountability Log"
+        subtitle="Append-only server record of event creation, status changes, immutable report ingestions, and verification updates."
+        action={
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#1B232C] hover:bg-[#222C36] border border-white/[0.08] text-[#F2F4F6] rounded-lg transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#78A9E8]' : 'text-[#A6B0BA]'}`} />
+            <span>Refresh</span>
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs bg-[#0d1522] hover:bg-[#162236] border border-slate-800 text-slate-200 rounded-md"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-sky-400' : ''}`} />
-          <span>Refresh</span>
-        </button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 text-xs">
-        <div className="flex items-center gap-0.5 bg-[#0d1522] p-0.5 rounded-md border border-slate-800 overflow-x-auto">
-          {ENTITY_FILTERS.map((et) => (
-            <button
-              key={et}
-              type="button"
-              onClick={() => setEntityType(et)}
-              className={`px-2.5 py-1 text-[11px] font-medium rounded capitalize transition-colors whitespace-nowrap ${
-                entityType === et
-                  ? 'bg-[#162236] text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {et}
-            </button>
-          ))}
-        </div>
+      <div className="flex flex-wrap items-center gap-2.5 text-xs">
+        <SegmentedTabs
+          compact
+          value={entityType}
+          onChange={setEntityType}
+          options={ENTITY_FILTERS.map((et) => ({
+            value: et,
+            label: et.charAt(0).toUpperCase() + et.slice(1),
+          }))}
+        />
 
         <select
           aria-label="Filter audit records by event"
           value={eventId}
           onChange={(e) => setEventId(e.target.value)}
-          className="bg-[#0d1522] border border-slate-800 rounded-md px-3 py-1.5 text-xs text-slate-200"
+          className="rl-input px-3 py-1.5 text-xs"
         >
           <option value="">All events</option>
           {events.map((ev) => (
@@ -122,105 +119,113 @@ export function AuditLogView({
       </div>
 
       {error && (
-        <div className="p-4 bg-rose-950/40 border border-rose-800/70 rounded-md text-xs text-rose-200">
-          {error}
-        </div>
+        <ErrorState
+          title="Unable to load audit trail"
+          message={error}
+          onRetry={() => void load()}
+        />
       )}
 
-      <div className="border border-slate-800/90 rounded-md bg-[#0d1522] overflow-hidden">
-        {loading && records.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-400">Loading audit trail...</div>
-        ) : records.length === 0 ? (
-          <div className="p-10 text-center text-xs text-slate-400">
-            No audit records match the active filters.
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-800/75 text-xs">
-            {records.map((rec) => {
-              const isOpen = expandedId === rec.id;
-              const hasDiff = Boolean(rec.beforeJson || rec.afterJson);
-              const canJump =
-                rec.entityType === 'event' ||
-                rec.entityType === 'report' ||
-                rec.entityType === 'evidence' ||
-                Boolean(rec.eventId);
+      {!error && loading && records.length === 0 ? (
+        <LoadingState rows={6} />
+      ) : !error ? (
+        <div className="rl-surface rounded-xl overflow-hidden">
+          {records.length === 0 ? (
+            <EmptyState
+              title="No audit records match the active filters"
+              description="Try clearing the entity type or event scope filter above."
+            />
+          ) : (
+            <div className="divide-y divide-white/[0.06] text-xs">
+              {records.map((rec) => {
+                const isOpen = expandedId === rec.id;
+                const hasDiff = Boolean(rec.beforeJson || rec.afterJson);
+                const canJump =
+                  rec.entityType === 'event' ||
+                  rec.entityType === 'report' ||
+                  rec.entityType === 'evidence' ||
+                  Boolean(rec.eventId);
 
-              return (
-                <div key={rec.id} className="px-4 py-3 hover:bg-[#111b2c]/60 transition-colors">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-start gap-2 min-w-0">
-                      {hasDiff ? (
-                        <button
-                          type="button"
-                          onClick={() => setExpandedId(isOpen ? null : rec.id)}
-                          className="mt-0.5 text-slate-500 hover:text-slate-200 shrink-0"
-                          aria-label={isOpen ? 'Collapse state snapshot' : 'Expand state snapshot'}
-                        >
-                          {isOpen ? (
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          ) : (
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      ) : (
-                        <span className="w-3.5 shrink-0" />
-                      )}
+                return (
+                  <div
+                    key={rec.id}
+                    className="px-4 py-3 hover:bg-[#1B232C]/55 transition-colors"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        {hasDiff ? (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedId(isOpen ? null : rec.id)}
+                            className="mt-0.5 text-[#75818D] hover:text-[#F2F4F6] shrink-0 transition-colors"
+                            aria-label={isOpen ? 'Collapse state snapshot' : 'Expand state snapshot'}
+                          >
+                            {isOpen ? (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="w-3.5 shrink-0" />
+                        )}
 
-                      <div className="min-w-0">
-                        <div className="text-slate-100 leading-relaxed">{rec.summary}</div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mt-0.5">
-                          <span className="font-mono text-slate-400">{rec.id}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="capitalize">{rec.entityType}</span>
-                          <span aria-hidden="true">·</span>
-                          {canJump ? (
-                            <button
-                              type="button"
-                              onClick={() => jumpToEntity(rec)}
-                              className="font-mono text-sky-400 hover:text-sky-300"
-                            >
-                              {rec.entityId}
-                            </button>
-                          ) : (
-                            <span className="font-mono">{rec.entityId}</span>
-                          )}
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            {rec.actorName} ({rec.actorRole})
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono">{rec.action}</span>
+                        <div className="min-w-0">
+                          <div className="text-[#F2F4F6] leading-relaxed">{rec.summary}</div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#75818D] mt-0.5">
+                            <span className="font-mono text-[#A6B0BA]">{rec.id}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="capitalize">{rec.entityType}</span>
+                            <span aria-hidden="true">·</span>
+                            {canJump ? (
+                              <button
+                                type="button"
+                                onClick={() => jumpToEntity(rec)}
+                                className="font-mono text-[#78A9E8] hover:underline"
+                              >
+                                {rec.entityId}
+                              </button>
+                            ) : (
+                              <span className="font-mono">{rec.entityId}</span>
+                            )}
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {rec.actorName} ({rec.actorRole})
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono">{rec.action}</span>
+                          </div>
                         </div>
                       </div>
+
+                      <span className="font-mono tabular-nums text-[11px] text-[#75818D] whitespace-nowrap pl-5 sm:pl-0">
+                        {formatTimestamp(rec.createdAt, timezone)}
+                      </span>
                     </div>
 
-                    <span className="font-mono tabular-nums text-[11px] text-slate-400 whitespace-nowrap pl-5 sm:pl-0">
-                      {formatTimestamp(rec.createdAt, timezone)}
-                    </span>
+                    {isOpen && hasDiff && (
+                      <div className="mt-3 ml-5 grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
+                        <div className="bg-[#0D1117] border border-white/[0.07] rounded-lg p-3">
+                          <div className="text-[#75818D] mb-1.5">Before snapshot</div>
+                          <pre className="font-mono text-[#A6B0BA] whitespace-pre-wrap break-all leading-relaxed">
+                            {rec.beforeJson ? rec.beforeJson : 'null'}
+                          </pre>
+                        </div>
+                        <div className="bg-[#0D1117] border border-white/[0.07] rounded-lg p-3">
+                          <div className="text-[#75818D] mb-1.5">After snapshot</div>
+                          <pre className="font-mono text-[#78A9E8]/90 whitespace-pre-wrap break-all leading-relaxed">
+                            {rec.afterJson ? rec.afterJson : 'null'}
+                          </pre>
+                        </div>
+                      </div>
+                    )}
                   </div>
-
-                  {isOpen && hasDiff && (
-                    <div className="mt-3 ml-5 grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
-                      <div className="bg-[#080d16] border border-slate-800 rounded p-2.5">
-                        <div className="text-slate-500 mb-1">Before snapshot</div>
-                        <pre className="font-mono text-slate-300 whitespace-pre-wrap break-all">
-                          {rec.beforeJson ? rec.beforeJson : 'null'}
-                        </pre>
-                      </div>
-                      <div className="bg-[#080d16] border border-slate-800 rounded p-2.5">
-                        <div className="text-slate-500 mb-1">After snapshot</div>
-                        <pre className="font-mono text-sky-200/90 whitespace-pre-wrap break-all">
-                          {rec.afterJson ? rec.afterJson : 'null'}
-                        </pre>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
